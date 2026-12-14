@@ -9,6 +9,11 @@ import requests
 API = "https://api.hubapi.com"
 SEARCH_RESULT_CAP = 10_000
 PAGE_SIZE = 100
+LAST_MODIFIED_PROPERTY = {
+    "contacts": "lastmodifieddate",
+    "companies": "hs_lastmodifieddate",
+    "deals": "hs_lastmodifieddate",
+}
 
 
 class HubSpotError(RuntimeError):
@@ -126,7 +131,7 @@ class HubSpotClient:
         after: str | None = None
         body: dict[str, Any] = {
             "filterGroups": [{"filters": [{
-                "propertyName": "lastmodifieddate",
+                "propertyName": LAST_MODIFIED_PROPERTY[object_type],
                 "operator": "BETWEEN",
                 "value": str(low_ms),
                 "highValue": str(high_ms),
@@ -194,7 +199,9 @@ def _timestamp_ms(item: dict[str, Any] | str | int | float | None) -> int | None
     if item is None:
         return None
     if isinstance(item, dict):
-        value = item.get("archivedAt") or item.get("properties", {}).get("lastmodifieddate") or item.get("updatedAt")
+        properties = item.get("properties", {})
+        value = (item.get("archivedAt") or properties.get("lastmodifieddate")
+                 or properties.get("hs_lastmodifieddate") or item.get("updatedAt"))
     else:
         value = item
     try:
