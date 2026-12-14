@@ -80,6 +80,11 @@ class HubSpotClient:
 
     def list_object_pages(self, object_type: str, properties: list[str], *, after: str | None = None) -> Iterator[tuple[list[dict[str, Any]], str | None]]:
         """Yield one page and its next cursor so baseline progress can be resumed."""
+        if not isinstance(properties, (list, tuple)) or any(not isinstance(prop, str) or not prop for prop in properties):
+            raise HubSpotError(
+                f"Internal collector error: invalid property selection for {object_type} "
+                f"(received {type(properties).__name__})"
+            )
         cursor = after
         while True:
             params: dict[str, Any] = {"limit": PAGE_SIZE, "properties": ",".join(properties), "archived": "false"}
