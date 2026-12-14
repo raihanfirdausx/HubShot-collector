@@ -77,7 +77,9 @@ def _object_properties(config: ObjectConfig, object_type: str) -> list[str]:
         "companies": ["name"],
         "deals": ["dealname"],
     }[object_type]
-    # HubSpot API uses `lastmodifieddate`; storage normalizes it to the stable\n    # HubShot column `hs_lastmodifieddate`.\n    return list(dict.fromkeys(core + list(config.properties) + ["lastmodifieddate"]))
+    # HubSpot API uses `lastmodifieddate`; storage normalizes it to the stable
+    # HubShot column `hs_lastmodifieddate`.
+    return list(dict.fromkeys(core + list(config.properties) + ["lastmodifieddate"]))
 
 
 def _configuration_hash(properties: list[str]) -> str:
