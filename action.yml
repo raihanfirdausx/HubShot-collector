@@ -21,8 +21,6 @@ runs:
     - uses: actions/setup-python@v7
       with:
         python-version: '3.13'
-        cache: pip
-        cache-dependency-path: ${{ github.action_path }}/requirements.txt
     - name: Install pinned collector dependencies
       shell: bash
       run: python -m pip install --disable-pip-version-check -r "$GITHUB_ACTION_PATH/requirements.txt"
