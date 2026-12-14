@@ -101,7 +101,7 @@ class HubSpotClient:
         after: str | None = None
         body: dict[str, Any] = {
             "filterGroups": [{"filters": [{
-                "propertyName": "hs_lastmodifieddate",
+                "propertyName": "lastmodifieddate",
                 "operator": "BETWEEN",
                 "value": str(low_ms),
                 "highValue": str(high_ms),
@@ -169,7 +169,7 @@ def _timestamp_ms(item: dict[str, Any] | str | int | float | None) -> int | None
     if item is None:
         return None
     if isinstance(item, dict):
-        value = item.get("archivedAt") or item.get("properties", {}).get("hs_lastmodifieddate") or item.get("updatedAt")
+        value = item.get("archivedAt") or item.get("properties", {}).get("lastmodifieddate") or item.get("updatedAt")
     else:
         value = item
     try:
