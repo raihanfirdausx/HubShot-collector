@@ -9,7 +9,7 @@ inputs:
     description: Read-only HubSpot Service Key (Bearer token).
     required: true
   github-token:
-    description: Caller repository GITHUB_TOKEN with contents: write.
+    description: "Caller repository GITHUB_TOKEN with contents: write."
     required: true
   run-mode:
     description: auto, baseline, or daily.
