@@ -8,7 +8,7 @@ import requests
 
 API = "https://api.hubapi.com"
 SEARCH_RESULT_CAP = 10_000
-PAGE_SIZE = 200
+PAGE_SIZE = 100
 
 
 class HubSpotError(RuntimeError):
