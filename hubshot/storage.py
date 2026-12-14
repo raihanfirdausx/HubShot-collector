@@ -24,7 +24,7 @@ def _string_value(value: Any) -> str | None:
 
 def _modified_ms(item: dict[str, Any], *, deleted: bool) -> str | None:
     values = item.get("properties") or {}
-    value = item.get("archivedAt") if deleted else values.get("hs_lastmodifieddate") or item.get("updatedAt")
+    value = item.get("archivedAt") if deleted else values.get("lastmodifieddate") or item.get("updatedAt")
     if value is None:
         return None
     try:
