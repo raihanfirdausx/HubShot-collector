@@ -1,0 +1,38 @@
+name: HubShot daily collector
+description: Read-only HubSpot snapshots stored as private GitHub release assets.
+inputs:
+  config-path:
+    description: Path to hubshot.config.yml in the caller repository.
+    required: false
+    default: hubshot.config.yml
+  hubspot-token:
+    description: Read-only HubSpot Service Key (Bearer token).
+    required: true
+  github-token:
+    description: Caller repository GITHUB_TOKEN with contents: write.
+    required: true
+  run-mode:
+    description: auto, baseline, or daily.
+    required: false
+    default: auto
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+        cache: pip
+        cache-dependency-path: ${{ github.action_path }}/requirements.txt
+    - name: Install pinned collector dependencies
+      shell: bash
+      run: python -m pip install --disable-pip-version-check -r "$GITHUB_ACTION_PATH/requirements.txt"
+    - name: Collect HubSpot snapshot
+      shell: bash
+      env:
+        HUBSHOT_ACTION_PATH: ${{ github.action_path }}
+        HUBSHOT_CONFIG_PATH: ${{ inputs.config-path }}
+        HUBSHOT_RUN_MODE: ${{ inputs.run-mode }}
+        HUBSPOT_SERVICE_KEY: ${{ inputs.hubspot-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+      run: python "$GITHUB_ACTION_PATH/main.py"
