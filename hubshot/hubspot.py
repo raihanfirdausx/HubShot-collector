@@ -51,8 +51,28 @@ class HubSpotClient:
                 continue
 
             if not response.ok:
-                # Never echo the HubSpot body; it may contain property names or record values.
-                raise HubSpotError(f"HubSpot returned HTTP {response.status_code} for {path}")
+                # For this read-only request, expose only HubSpot validation category/code/message;
+                # never log response context or CRM record values.
+                detail = ""
+                try:
+                    payload = response.json()
+                    parts = []
+                    category = payload.get("category")
+                    if isinstance(category, str):
+                        parts.append(category)
+                    message = payload.get("message")
+                    if isinstance(message, str):
+                        parts.append(message[:240])
+                    errors = payload.get("errors")
+                    if isinstance(errors, list):
+                        codes = [item.get("code") for item in errors if isinstance(item, dict) and isinstance(item.get("code"), str)]
+                        if codes:
+                            parts.append("codes=" + ",".join(codes[:5]))
+                    if parts:
+                        detail = " (" + "; ".join(parts) + ")"
+                except (ValueError, AttributeError):
+                    pass
+                raise HubSpotError(f"HubSpot returned HTTP {response.status_code} for {path}{detail}")
             try:
                 return response.json()
             except ValueError:
