@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import base64
 import time
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,8 @@ import requests
 
 API = "https://api.github.com"
 API_VERSION = "2022-11-28"
+DATA_BRANCH = "hubshot-data"
+GIT_BLOB_CHUNK_BYTES = 8 * 1024 * 1024
 
 
 class GitHubError(RuntimeError):
@@ -171,3 +174,118 @@ class GitHubClient:
 
     def prune_release(self, release_id: int) -> None:
         self._request("DELETE", self._repo_path(f"/releases/{release_id}"))
+
+    def publish_browser_data(self, manifest: dict[str, Any]) -> None:
+        """Mirror the active 13-month data window to a browser-readable Git tree.
+
+        GitHub's API origin supports browser CORS, unlike the release-asset CDN.
+        A parentless rolling commit avoids keeping each daily data tree in Git history.
+        """
+        old_tree: dict[str, str] = {}
+        old_index: dict[str, dict[str, Any]] = {}
+        release_cache: dict[str, dict[str, Any]] = {}
+        ref_path = self._repo_path(f"/git/ref/heads/{DATA_BRANCH}")
+        ref = self._request("GET", ref_path, allow_404=True)
+        if ref is not None:
+            commit_sha = ref.json()["object"]["sha"]
+            commit_response = self._request("GET", self._repo_path(f"/git/commits/{commit_sha}"))
+            assert commit_response is not None
+            tree_sha = commit_response.json()["tree"]["sha"]
+            tree_response = self._request("GET", self._repo_path(f"/git/trees/{tree_sha}?recursive=1"))
+            assert tree_response is not None
+            tree_data = tree_response.json()
+            if tree_data.get("truncated"):
+                raise GitHubError("The HubShot data branch is too large to index safely")
+            old_tree = {item["path"]: item["sha"] for item in tree_data.get("tree", []) if item.get("type") == "blob"}
+            index_sha = old_tree.get("asset-index.json")
+            if index_sha:
+                blob_response = self._request("GET", self._repo_path(f"/git/blobs/{index_sha}"))
+                assert blob_response is not None
+                blob = blob_response.json()
+                old_index = json.loads(base64.b64decode(blob["content"]).decode("utf-8"))
+
+        old_shas = set(old_tree.values())
+        next_index: dict[str, dict[str, Any]] = {}
+        tree_entries: list[dict[str, str]] = []
+        for tag, name in _manifest_assets(manifest):
+            key = f"{tag}/{name}"
+            existing = old_index.get(key)
+            if existing and all(sha in old_shas for sha in existing.get("chunks", [])):
+                chunks = list(existing["chunks"])
+                size = int(existing.get("size", 0))
+            else:
+                if tag not in release_cache:
+                    release = self.get_release(tag)
+                    if release:
+                        release_cache[tag] = release
+                release = release_cache.get(tag)
+                if not release:
+                    raise GitHubError(f"Cannot mirror missing data release {tag}")
+                asset = next((item for item in self.assets(release) if item.get("name") == name), None)
+                if not asset:
+                    raise GitHubError(f"Cannot mirror missing release asset {name}")
+                content = self.download_asset(asset)
+                chunks = []
+                for offset in range(0, len(content), GIT_BLOB_CHUNK_BYTES):
+                    raw = content[offset:offset + GIT_BLOB_CHUNK_BYTES]
+                    response = self._request("POST", self._repo_path("/git/blobs"), json_body={
+                        "content": base64.b64encode(raw).decode("ascii"),
+                        "encoding": "base64",
+                    })
+                    assert response is not None
+                    chunks.append(response.json()["sha"])
+                size = len(content)
+            next_index[key] = {"chunks": chunks, "size": size}
+            for number, sha in enumerate(chunks):
+                tree_entries.append({
+                    "path": f"assets/{tag}/{name}/{number:06d}",
+                    "mode": "100644",
+                    "type": "blob",
+                    "sha": sha,
+                })
+
+        manifest_bytes = json.dumps(manifest, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        response = self._request("POST", self._repo_path("/git/blobs"), json_body={
+            "content": base64.b64encode(manifest_bytes).decode("ascii"),
+            "encoding": "base64",
+        })
+        assert response is not None
+        manifest_sha = response.json()["sha"]
+        tree_entries.append({"path": "manifest.json", "mode": "100644", "type": "blob", "sha": manifest_sha})
+
+        index_bytes = json.dumps(next_index, separators=(",", ":")).encode("utf-8")
+        response = self._request("POST", self._repo_path("/git/blobs"), json_body={
+            "content": base64.b64encode(index_bytes).decode("ascii"),
+            "encoding": "base64",
+        })
+        assert response is not None
+        index_sha = response.json()["sha"]
+        tree_entries.append({"path": "asset-index.json", "mode": "100644", "type": "blob", "sha": index_sha})
+
+        response = self._request("POST", self._repo_path("/git/trees"), json_body={"tree": tree_entries})
+        assert response is not None
+        new_tree_sha = response.json()["sha"]
+        response = self._request("POST", self._repo_path("/git/commits"), json_body={
+            "message": "Publish HubShot browser data",
+            "tree": new_tree_sha,
+            "parents": [],
+        })
+        assert response is not None
+        new_commit_sha = response.json()["sha"]
+        if ref is None:
+            self._request("POST", self._repo_path("/git/refs"), json_body={"ref": f"refs/heads/{DATA_BRANCH}", "sha": new_commit_sha})
+        else:
+            self._request("PATCH", self._repo_path(f"/git/refs/heads/{DATA_BRANCH}"), json_body={"sha": new_commit_sha, "force": True})
+
+
+def _manifest_assets(manifest: dict[str, Any]) -> list[tuple[str, str]]:
+    assets: set[tuple[str, str]] = set()
+    for entry in manifest.get("objects", {}).values():
+        for reference in [*entry.get("checkpoints", []), *entry.get("deltas", [])]:
+            tag = str(reference.get("release_tag", ""))
+            for name in reference.get("assets", []):
+                assets.add((tag, str(name)))
+    for reference in manifest.get("lookups", []):
+        assets.add((str(reference.get("release_tag", "")), str(reference.get("asset", ""))))
+    return sorted((tag, name) for tag, name in assets if tag and name)
+

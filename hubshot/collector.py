@@ -352,6 +352,7 @@ def main() -> None:
             run["elapsed_seconds"] = round(time.monotonic() - start, 2)
             _prune(github, manifest, day)
             _save_manifest(github, manifest, run_id)
+            github.publish_browser_data(manifest)
         print(f"HubShot run completed: {day}; objects={','.join(enabled)}; status=success")
     except Exception as exc:
         # Errors are deliberately summarized without exception bodies or request data.
@@ -364,3 +365,4 @@ def main() -> None:
             except Exception:
                 print("Could not update the manifest with this failed run status.")
         raise
+
