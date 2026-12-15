@@ -1,9 +1,10 @@
 """HubShot customer-side snapshot collector."""
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 FORMAT_VERSION = 1
 HISTORY_MONTHS = 13
 CHECKPOINT_CADENCE = "monthly"
 PROPERTY_SLOTS = 20
 MAX_ASSET_BYTES = 100 * 1024 * 1024
 ROWS_PER_CHUNK = 5000
+
