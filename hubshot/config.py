@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+import re
 
 import yaml
 
@@ -26,6 +27,8 @@ class Config:
     portal_id: str | None
     objects: dict[str, ObjectConfig]
     history_months: int = 13
+    schedule_time: str = "02:00"
+    schedule_timezone: str = "GMT+7"
 
 
 def _expect_mapping(value: Any, name: str) -> dict[str, Any]:
@@ -46,6 +49,14 @@ def load_config(path: str | Path) -> Config:
     history_months = root.get("history_months", 13)
     if history_months != 13:
         raise ValueError("v1 supports a 13 month history window")
+
+    schedule = _expect_mapping(root.get("schedule", {}), "schedule")
+    schedule_time = schedule.get("time", "02:00")
+    schedule_timezone = schedule.get("timezone", "GMT+7")
+    if not isinstance(schedule_time, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", schedule_time):
+        raise ValueError("schedule.time must be a 24-hour HH:MM value")
+    if not isinstance(schedule_timezone, str) or not re.fullmatch(r"GMT[+-](?:0?\d|1[0-4])(?::(?:00|15|30|45))?", schedule_timezone):
+        raise ValueError("schedule.timezone must be a fixed GMT offset, such as GMT+7 or GMT-3:30")
 
     object_root = _expect_mapping(root.get("objects"), "objects")
     unknown = sorted(set(object_root) - set(OBJECTS))
@@ -81,4 +92,4 @@ def load_config(path: str | Path) -> Config:
     if portal_id is not None and (not isinstance(portal_id, str) or not portal_id.strip()):
         raise ValueError("portal_id must be a non-empty string when provided")
 
-    return Config(portal_id=portal_id, objects=parsed, history_months=history_months)
+    return Config(portal_id=portal_id, objects=parsed, history_months=history_months, schedule_time=schedule_time, schedule_timezone=schedule_timezone)
