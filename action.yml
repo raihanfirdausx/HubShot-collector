@@ -12,7 +12,7 @@ inputs:
     description: "Caller repository GITHUB_TOKEN with contents: write."
     required: true
   run-mode:
-    description: auto, baseline, or daily.
+    description: auto, baseline, daily, scheduled, or manual.
     required: false
     default: auto
 runs:
