@@ -33,14 +33,6 @@ def _iso(value: datetime) -> str:
 
 
 def _local_now(config) -> datetime:
-    match = __import__('re').fullmatch(r"GMT([+-])(\d{1,2})(?::(\d{2}))?", config.schedule_timezone)
-    if not match:
-        raise RuntimeError(f"Invalid fixed GMT offset: {config.schedule_timezone}")
-    minutes = (int(match.group(2)) * 60 + int(match.group(3) or 0)) * (1 if match.group(1) == '+' else -1)
-    return datetime.now(timezone.utc) + timedelta(minutes=minutes)
-
-
-def _local_now(config) -> datetime:
     import re
     match = re.fullmatch(r"GMT([+-])(\d{1,2})(?::(\d{2}))?", config.schedule_timezone)
     if not match:
