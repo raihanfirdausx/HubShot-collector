@@ -6,7 +6,7 @@ import os
 import tempfile
 import time
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,14 @@ def _now() -> datetime:
 
 def _iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _local_now(config) -> datetime:
+    match = __import__('re').fullmatch(r"GMT([+-])(\\d{1,2})(?::(\\d{2}))?", config.schedule_timezone)
+    if not match:
+        raise RuntimeError(f"Invalid fixed GMT offset: {config.schedule_timezone}")
+    minutes = (int(match.group(2)) * 60 + int(match.group(3) or 0)) * (1 if match.group(1) == '+' else -1)
+    return datetime.now(timezone.utc) + timedelta(minutes=minutes)
 
 
 def _month_tag(day: str) -> str:
