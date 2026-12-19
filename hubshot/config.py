@@ -53,8 +53,8 @@ def load_config(path: str | Path) -> Config:
     schedule = _expect_mapping(root.get("schedule", {}), "schedule")
     schedule_time = schedule.get("time", "02:00")
     schedule_timezone = schedule.get("timezone", "GMT+7")
-    if not isinstance(schedule_time, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", schedule_time):
-        raise ValueError("schedule.time must be a 24-hour HH:MM value")
+    if not isinstance(schedule_time, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", schedule_time) or int(schedule_time[-2:]) % 5 != 0:
+        raise ValueError("schedule.time must be a 24-hour HH:MM value in 5-minute increments")
     if not isinstance(schedule_timezone, str) or not re.fullmatch(r"GMT[+-](?:0?\d|1[0-4])(?::(?:00|15|30|45))?", schedule_timezone):
         raise ValueError("schedule.timezone must be a fixed GMT offset, such as GMT+7 or GMT-3:30")
 
