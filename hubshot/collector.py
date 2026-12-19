@@ -6,7 +6,7 @@ import os
 import tempfile
 import time
 import uuid
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +34,15 @@ def _iso(value: datetime) -> str:
 
 def _local_now(config) -> datetime:
     match = __import__('re').fullmatch(r"GMT([+-])(\d{1,2})(?::(\d{2}))?", config.schedule_timezone)
+    if not match:
+        raise RuntimeError(f"Invalid fixed GMT offset: {config.schedule_timezone}")
+    minutes = (int(match.group(2)) * 60 + int(match.group(3) or 0)) * (1 if match.group(1) == '+' else -1)
+    return datetime.now(timezone.utc) + timedelta(minutes=minutes)
+
+
+def _local_now(config) -> datetime:
+    import re
+    match = re.fullmatch(r"GMT([+-])(\d{1,2})(?::(\d{2}))?", config.schedule_timezone)
     if not match:
         raise RuntimeError(f"Invalid fixed GMT offset: {config.schedule_timezone}")
     minutes = (int(match.group(2)) * 60 + int(match.group(3) or 0)) * (1 if match.group(1) == '+' else -1)
@@ -282,6 +291,13 @@ def main() -> None:
     run: dict[str, Any] | None = None
     try:
         config = load_config(config_path)
+        schedule_now = _local_now(config)
+        schedule_day = schedule_now.date().isoformat()
+        day = schedule_day
+        mode = os.environ.get("HUBSHOT_RUN_MODE", "auto").lower()
+        if mode == "scheduled" and schedule_now.strftime("%H:%M") != config.schedule_time:
+            print(f"HubShot scheduled run skipped: local time {schedule_now.strftime('%H:%M')} does not match configured {config.schedule_time} {config.schedule_timezone}.")
+            return
         hubspot = HubSpotClient(os.environ.get("HUBSPOT_SERVICE_KEY") or os.environ.get("HUBSPOT_PRIVATE_APP_TOKEN", ""))
         github = GitHubClient(os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_TOKEN", ""))
         portal_id = hubspot.portal_id()
@@ -290,6 +306,12 @@ def main() -> None:
         manifest_release = _manifest_release(github)
         manifest = _load_manifest(github, manifest_release, portal_id)
         manifest.setdefault("objects", {})
+        if mode == "manual":
+            manifest["baseline_progress"] = None
+            for entry in manifest.get("objects", {}).values():
+                entry["checkpoints"] = [item for item in entry.get("checkpoints", []) if item.get("date") != day]
+                entry["deltas"] = [item for item in entry.get("deltas", []) if item.get("date") != day]
+            manifest["lookups"] = [item for item in manifest.get("lookups", []) if item.get("date") != day]
 
         changed: dict[str, bool] = {}
         for object_type, object_config in config.objects.items():
@@ -303,9 +325,8 @@ def main() -> None:
                 existing = manifest.setdefault("objects", {}).setdefault(object_type, {"properties": [], "property_history": {}, "checkpoints": [], "deltas": []})
                 existing["enabled"] = False
         enabled = [name for name, value in config.objects.items() if value.enabled]
-        mode = os.environ.get("HUBSHOT_RUN_MODE", "auto").lower()
-        if mode not in {"auto", "baseline", "daily"}:
-            raise RuntimeError("HUBSHOT_RUN_MODE must be auto, baseline, or daily")
+        if mode not in {"auto", "baseline", "daily", "manual", "scheduled"}:
+            raise RuntimeError("HUBSHOT_RUN_MODE must be auto, baseline, daily, manual, or scheduled")
 
         progress = manifest.get("baseline_progress")
         signatures = {key: _configuration_hash(_object_properties(value, key)) for key, value in config.objects.items() if value.enabled}
@@ -313,7 +334,7 @@ def main() -> None:
             progress = None
             manifest["baseline_progress"] = None
         checkpoint_day = str(progress.get("date")) if progress else day
-        need_checkpoint = mode == "baseline" or bool(progress) or any(
+        need_checkpoint = mode in {"baseline", "manual"} or bool(progress) or any(
             changed.get(name, False) or not any(str(cp.get("date", ""))[:7] == day[:7] for cp in manifest.get("objects", {}).get(name, {}).get("checkpoints", []))
             for name in enabled
         )
