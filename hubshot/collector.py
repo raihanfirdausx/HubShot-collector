@@ -304,6 +304,7 @@ def main() -> None:
                 entry["checkpoints"] = [item for item in entry.get("checkpoints", []) if item.get("date") != day]
                 entry["deltas"] = [item for item in entry.get("deltas", []) if item.get("date") != day]
             manifest["lookups"] = [item for item in manifest.get("lookups", []) if item.get("date") != day]
+            manifest["runs"] = [item for item in manifest.get("runs", []) if item.get("date") != day]
 
         changed: dict[str, bool] = {}
         for object_type, object_config in config.objects.items():
